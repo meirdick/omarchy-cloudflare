@@ -131,6 +131,7 @@ The widget also writes `starred` (your stars) and `accountId` (when you press
   not run your build. Build first.
 - **Deploy and roll back** use the account and folder that the confirm dialog
   shows. They stop if either changed, or if the project names another account.
+  A rebuild counts as a change, also for build output that git ignores.
 - **Deploy and roll back** need a local copy of the project under
   `projectsRoot`. Without one, the plugin says so and does nothing.
 

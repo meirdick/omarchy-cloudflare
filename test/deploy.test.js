@@ -46,3 +46,29 @@ test("refuses a Pages cache for another account in a parent folder", () => {
   fs.writeFileSync(path.join(cache, "pages.json"), '{"account_id":"acct2"}')
   assert.equal(p.sh("run", p.dir, "acct1", p.state(), "pages", "app").status, 1)
 })
+
+function write(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, text)
+}
+
+// `config` names an output folder, `file` is what a rebuild would rewrite.
+function rebuildRefused(config, file) {
+  const p = setup(config)
+  write(path.join(p.dir, ".gitignore"), "dist\n")
+  write(path.join(p.dir, file), "one")
+  spawnSync("git", ["init", "-q"], { cwd: p.dir })
+  const state = p.state()
+  assert.equal(p.sh("run", p.dir, "acct1", state, "pages", "app").status, 0)
+  write(path.join(p.dir, file), "two")
+  assert.equal(p.sh("run", p.dir, "acct1", state, "pages", "app").status, 1)
+}
+
+test("refuses a rebuilt output folder that git ignores", () => {
+  rebuildRefused('name = "app"\npages_build_output_dir = "dist"\n', "dist/index.html")
+})
+
+test("refuses rebuilt output outside the project folder", () => {
+  rebuildRefused('name = "app"\npages_build_output_dir = "../out"\n', "../out/index.html")
+  rebuildRefused('name = "app"\nassets = { directory = "../public" }\n', "../public/a.js")
+})

@@ -18,13 +18,35 @@ redirected() {
   [ -n "$target" ] && echo ".wrangler/deploy/$target"
 }
 
+# Folders and files that a config names for upload or bundling. They can sit
+# outside the project folder. `main` counts as the folder that holds it.
+named_outputs() {
+  local config base line key value
+  for config in wrangler.toml wrangler.jsonc wrangler.json "$(redirected)"; do
+    [ -f "$config" ] || continue
+    base=$(dirname "$config")
+    grep -ohE "[\"']?(pages_build_output_dir|directory|bucket|base_dir|main)[\"']?[[:space:]]*[:=][[:space:]]*[\"'][^\"']+[\"']" "$config" |
+      while IFS= read -r line; do
+        key=$(sed -E "s/^[\"']?([a-z_]+).*/\1/" <<<"$line")
+        value=$(sed -E "s/.*[:=][[:space:]]*[\"']([^\"']+)[\"']$/\1/" <<<"$line")
+        [ "${value#/}" = "$value" ] && value=$base/$value
+        [ "$key" = main ] && value=$(dirname "$value")
+        [ -e "$value" ] && printf '%s\n' "$value"
+      done
+  done
+}
+
+# The commit, and the contents of every file that can be uploaded. Build output
+# is usually ignored by git, so the files are read directly.
 fingerprint() {
+  local outputs
+  mapfile -t outputs < <(named_outputs)
   {
-    git rev-parse HEAD
-    git status --porcelain
-    git diff HEAD
-    cat wrangler.toml wrangler.jsonc wrangler.json .wrangler/deploy/config.json "$(redirected)"
-  } 2>/dev/null | sha256sum | cut -c1-16
+    git rev-parse HEAD 2>/dev/null
+    find -L . "${outputs[@]}" \( -name node_modules -o -name .git -o -name .wrangler \) -prune \
+      -o -type f -print0 2>/dev/null | sort -zu | xargs -0 -r sha256sum --
+    sha256sum .wrangler/deploy/config.json "$(redirected)" 2>/dev/null
+  } | sha256sum | cut -c1-16
 }
 
 # Every account_id that wrangler could read ahead of CLOUDFLARE_ACCOUNT_ID:
