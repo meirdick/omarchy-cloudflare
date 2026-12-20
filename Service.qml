@@ -610,16 +610,16 @@ Item {
     Quickshell.execDetached(["omarchy-launch-browser", String(url)])
   }
 
-  // Mutating wrangler commands run in a visible terminal rather than silently
-  // in the background: you get the real output, the confirmation prompts, and
-  // somewhere to hit Ctrl-C.
+  // Wrangler runs in a visible terminal: you get the real output and somewhere
+  // to hit Ctrl-C.
   function runInTerminal(command) {
     Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation", String(command)])
   }
 
   function tailWorker(name) {
     if (!name) return
-    runInTerminal("CLOUDFLARE_ACCOUNT_ID=" + Util.shellQuote(root.accountId)
+    // From "/", so no wrangler config there or above can pick another account.
+    runInTerminal("cd / && CLOUDFLARE_ACCOUNT_ID=" + Util.shellQuote(root.accountId)
       + " wrangler tail " + Util.shellQuote(name))
     root.flashStatus("Tailing " + name)
   }
