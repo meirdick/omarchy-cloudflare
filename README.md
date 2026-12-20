@@ -127,6 +127,8 @@ The widget also writes `starred` (your stars) and `accountId` (when you press
 
 - **Cache purge.** The wrangler login cannot purge caches. `P` tells you so.
   Make an API token with the Cache Purge permission if you need it.
+- **A Pages deploy** uploads the folder in `pages_build_output_dir`. It does
+  not run your build. Build first.
 - **Deploy and roll back** need a local copy of the project under
   `projectsRoot`. Without one, the plugin says so and does nothing.
 

@@ -286,6 +286,8 @@ Item {
       req.command = postBody ? Api.curlPost(postBody) : Api.curlGet()
       req.stdinEnabled = true
       req.running = true
+      // Each page of a long list gets its own time budget.
+      if (watchdog.running) watchdog.restart()
       return true
     }
 
@@ -346,9 +348,12 @@ Item {
   // `quiet` lists error codes that mean "none here"; `onQuiet` handles them.
   // A reply for an account that is no longer selected is dropped: it would
   // put one account's resources under another's name.
-  function handle(label, assign, quiet, onQuiet) {
+  function handle(label, assign, quiet, onQuiet, slot) {
     var askedFor = root.accountId
-    return function(exitCode, text, errorText) {
+    var url = ""
+    var sofar = null
+    var pageCount = 0
+    var onReply = function(exitCode, text, errorText) {
       if (askedFor !== root.accountId) {
         root.endOne()
         return
@@ -375,9 +380,24 @@ Item {
         root.endOne()
         return
       }
-      assign(env.result)
+      sofar = Api.mergePages(sofar, env.result)
+      var next = slot ? Api.nextPageUrl(url || slot.url, env.info) : ""
+      if (next !== "" && ++pageCount < 20) {
+        url = next
+        // The process has only just exited; start the next page after it has.
+        Qt.callLater(function() { if (!slot.send(url, "", onReply)) root.endOne() })
+        return
+      }
+      if (next !== "") root.lastError = label + ": list cut off after 20 pages"
+      assign(sofar)
       root.endOne()
     }
+    return onReply
+  }
+
+  // Fetch a list, following every page of it.
+  function fetchList(slot, url, label, assign, quiet, onQuiet) {
+    slot.send(url, "", handle(label, assign, quiet, onQuiet, slot))
   }
 
   function asArray(value) { return Array.isArray(value) ? value : [] }
@@ -389,17 +409,17 @@ Item {
 
     root.lastError = ""
     beginSweep(8)
-    workersReq.send(Api.workersUrl(accountId), "", handle("workers", function(r) { root.workers = asArray(r) }))
-    pagesReq.send(Api.pagesUrl(accountId), "", handle("pages", function(r) { root.pages = asArray(r) }))
+    fetchList(workersReq, Api.workersUrl(accountId), "workers", function(r) { root.workers = asArray(r) })
+    fetchList(pagesReq, Api.pagesUrl(accountId), "pages", function(r) { root.pages = asArray(r) })
     // An account without R2 answers 10042. That means no buckets, not a fault.
-    r2Req.send(Api.r2Url(accountId), "", handle("r2", function(r) { root.buckets = r && r.buckets ? asArray(r.buckets) : [] },
-      [10042], function() { root.buckets = [] }))
-    d1Req.send(Api.d1Url(accountId), "", handle("d1", function(r) { root.databases = asArray(r) }))
-    kvReq.send(Api.kvUrl(accountId), "", handle("kv", function(r) { root.namespaces = asArray(r) }))
-    queuesReq.send(Api.queuesUrl(accountId), "", handle("queues", function(r) { root.queues = asArray(r) }))
+    fetchList(r2Req, Api.r2Url(accountId), "r2", function(r) { root.buckets = r && r.buckets ? asArray(r.buckets) : [] },
+      [10042], function() { root.buckets = [] })
+    fetchList(d1Req, Api.d1Url(accountId), "d1", function(r) { root.databases = asArray(r) })
+    fetchList(kvReq, Api.kvUrl(accountId), "kv", function(r) { root.namespaces = asArray(r) })
+    fetchList(queuesReq, Api.queuesUrl(accountId), "queues", function(r) { root.queues = asArray(r) })
     // One call covers every custom domain in the account; the per-script
     // workers.dev probe below only has to cover what is left over.
-    domainsReq.send(Api.workersDomainsUrl(accountId), "", handle("domains", function(r) {
+    fetchList(domainsReq, Api.workersDomainsUrl(accountId), "domains", function(r) {
       var map = {}
       var list = asArray(r)
       for (var i = 0; i < list.length; i++) {
@@ -409,20 +429,20 @@ Item {
       }
       root.workerDomains = map
       root.queueDotDevProbes()
-    }))
-    zonesReq.send(Api.zonesUrl(accountId), "", handle("zones", function(r) {
+    })
+    fetchList(zonesReq, Api.zonesUrl(accountId), "zones", function(r) {
       root.zones = asArray(r)
       // Zone ids are the analytics query's filter, so a zone list that arrives
       // after the query would leave zone traffic empty until the next tick.
       if (!root.analytics.loaded) root.refreshAnalytics()
-    }))
+    })
   }
 
   function resolveAccount() {
     if (accountsReq.running) return
     if (!ensureToken()) return
     beginSweep(1)
-    accountsReq.send(Api.accountsUrl(), "", handle("accounts", function(result) {
+    fetchList(accountsReq, Api.accountsUrl(), "accounts", function(result) {
       var list = asArray(result)
       if (list.length === 0) {
         root.lastError = "no Cloudflare account on this token"
@@ -435,7 +455,7 @@ Item {
       root.accountId = chosen.id
       root.accountName = chosen.name
       Qt.callLater(function() { root.refresh() })
-    }))
+    })
   }
 
   // Switch to another account. Everything fetched for the old one is dropped
@@ -529,7 +549,8 @@ Item {
     var zoneIds = []
     for (var i = 0; i < root.zones.length; i++) {
       var id = String(root.zones[i].id || "")
-      if (id !== "") zoneIds.push(id)
+      // One analytics query takes a limited list of domains.
+      if (id !== "" && zoneIds.length < 50) zoneIds.push(id)
     }
 
     root.analyticsRefreshing = true
@@ -575,7 +596,8 @@ Item {
   // ------------------------------------------------------------- actions
 
   function notify(title, body) {
-    Quickshell.execDetached(["omarchy-notification-send", String(title), String(body || "")])
+    // The body can hold a resource name; keep markup out of it.
+    Quickshell.execDetached(["omarchy-notification-send", String(title), String(body || "").replace(/[<>]/g, "")])
   }
 
   function copyToClipboard(value, label) {
@@ -628,13 +650,16 @@ Item {
     root.flashStatus("Tailing " + name)
   }
 
-  function deployProject(name) {
+  // A Pages project uploads its built folder (`pages_build_output_dir`); it
+  // does not run the build. `wrangler deploy` is for Workers only.
+  function deployProject(name, isPages) {
     var dir = projectDirFor(name)
     if (dir === "") {
       notify("Cloudflare", "No local wrangler project found for " + name)
       return
     }
-    runInTerminal("cd " + Util.shellQuote(dir) + " && wrangler deploy")
+    runInTerminal("cd " + Util.shellQuote(dir) + " && wrangler "
+      + (isPages ? "pages deploy --project-name " + Util.shellQuote(name) : "deploy"))
     root.flashStatus("Deploying " + name)
   }
 

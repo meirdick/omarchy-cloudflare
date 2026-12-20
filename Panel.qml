@@ -268,27 +268,35 @@ Panel {
     }
   }
 
+  // For text shown by shell components that may read markup.
+  function plain(text) { return String(text || "").replace(/[<>]/g, "") }
+
   // Deploy, rollback and purge all change something real, so each one routes
   // through the confirm dialog rather than firing on a single keystroke.
   function requestAction(kind) {
     var row = currentRow
     if (!row) return
     var name = workerNameFor(row)
+    var isPages = row.kind === "pages" || row.target === "pages"
 
     if (kind === "purge") {
       if (row.kind !== "zone") { cf.flashStatus("Purge applies to a zone"); return }
       pendingAction = { kind: "purge", zone: { id: row.id, name: row.name } }
-      confirm.message = "Purge the entire cache for " + row.name + "?"
+      confirm.message = plain("Purge the entire cache for " + row.name + "?")
       confirm.confirmText = "Purge"
     } else {
-      if (name === "") { cf.flashStatus(kind === "deploy" ? "Deploy applies to a Worker or Pages project" : "Rollback applies to a Worker"); return }
+      if (name === "" || (kind === "rollback" && isPages)) {
+        cf.flashStatus(kind === "deploy" ? "Deploy applies to a Worker or Pages project" : "Rollback applies to a Worker")
+        return
+      }
       if (cf.projectDirFor(name) === "") {
         cf.flashStatus("No local wrangler project for " + name)
         return
       }
-      pendingAction = { kind: kind, name: name }
-      confirm.message = (kind === "deploy" ? "Deploy " : "Roll back ") + name + " from "
-        + cf.projectDirFor(name) + "?"
+      pendingAction = { kind: kind, name: name, isPages: isPages }
+      confirm.message = plain((kind === "rollback" ? "Roll back " + name
+        : isPages ? "Upload the built files of " + name : "Deploy " + name)
+        + " from " + cf.projectDirFor(name) + "?")
       confirm.confirmText = kind === "deploy" ? "Deploy" : "Roll back"
     }
 
@@ -302,7 +310,7 @@ Panel {
     confirm.opened = false
     if (!action) return
     if (action.kind === "purge") cf.purgeZone(action.zone)
-    else if (action.kind === "deploy") { cf.deployProject(action.name); close() }
+    else if (action.kind === "deploy") { cf.deployProject(action.name, action.isPages); close() }
     else if (action.kind === "rollback") { cf.rollbackProject(action.name); close() }
   }
 
@@ -403,7 +411,7 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     tooltipText: cf.loggedIn
-      ? "Cloudflare — " + (cf.accountName || "account")
+      ? "Cloudflare — " + plain(cf.accountName || "account")
       : "Cloudflare — not logged in"
     iconComponent: Component {
       Item {
@@ -512,7 +520,8 @@ Panel {
 
         // Transient action feedback ("Copied …", "Purge needs a token …").
         Text {
-          visible: cf.actionStatus !== ""
+          textFormat: Text.PlainText
+visible: cf.actionStatus !== ""
           width: parent.width
           text: cf.actionStatus
           color: root.dim
@@ -537,7 +546,8 @@ Panel {
           }
 
           Text {
-            visible: !filterField.activeFocus && filterField.text === ""
+            textFormat: Text.PlainText
+visible: !filterField.activeFocus && filterField.text === ""
             anchors.right: parent.right
             anchors.rightMargin: Style.spacing.controlPaddingX
             anchors.verticalCenter: parent.verticalCenter
@@ -565,6 +575,7 @@ Panel {
       // stops the single-key shortcuts from being undiscoverable.
       Text {
         id: legend
+        textFormat: Text.PlainText
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -743,6 +754,7 @@ Panel {
 
       Text {
         id: glyphText
+        textFormat: Text.PlainText
         text: entry.glyph
         color: entry.alarming ? root.urgent : root.dim
         font.family: root.fontFamily
@@ -758,7 +770,8 @@ Panel {
         spacing: Style.space(1)
 
         Text {
-          width: parent.width
+          textFormat: Text.PlainText
+width: parent.width
           text: entry.row ? String(entry.row.name || entry.row.label || "") : ""
           color: entry.alarming ? root.urgent : root.foreground
           font.family: root.fontFamily
@@ -767,7 +780,8 @@ Panel {
         }
 
         Text {
-          width: parent.width
+          textFormat: Text.PlainText
+width: parent.width
           visible: text !== ""
           text: {
             if (!entry.row) return ""
@@ -783,6 +797,7 @@ Panel {
 
       Text {
         id: trailingText
+        textFormat: Text.PlainText
         text: entry.trailing
         color: entry.isStarred && !entry.isDeploy && !entry.isGroup ? Commons.Color.accent : root.dim
         font.family: root.fontFamily
@@ -873,7 +888,8 @@ Panel {
       spacing: Style.space(3)
 
       Text {
-        width: parent.width
+        textFormat: Text.PlainText
+width: parent.width
         text: tileCard.tile ? tileCard.tile.title : ""
         color: root.dim
         font.family: root.fontFamily
@@ -887,6 +903,7 @@ Panel {
 
         Text {
           id: tileValue
+          textFormat: Text.PlainText
           text: tileCard.tile ? tileCard.tile.value : ""
           color: tileCard.alarming ? root.urgent : root.foreground
           font.family: root.fontFamily
@@ -895,7 +912,8 @@ Panel {
         }
 
         Text {
-          anchors.baseline: tileValue.baseline
+          textFormat: Text.PlainText
+anchors.baseline: tileValue.baseline
           width: parent.width - tileValue.width - parent.spacing
           text: tileCard.tile ? tileCard.tile.delta : ""
           color: tileCard.tile && tileCard.tile.worse ? root.urgent : root.dim
@@ -906,7 +924,8 @@ Panel {
       }
 
       Text {
-        visible: text !== ""
+        textFormat: Text.PlainText
+visible: text !== ""
         width: parent.width
         text: tileCard.tile ? String(tileCard.tile.note || "") : ""
         color: root.dim
@@ -1010,6 +1029,7 @@ Panel {
 
     Text {
       id: emptyText
+      textFormat: Text.PlainText
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
