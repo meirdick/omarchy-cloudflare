@@ -250,13 +250,6 @@ Panel {
     cf.flashStatus("Account: " + cf.accountName)
   }
 
-  function workerNameFor(row) {
-    if (!row) return ""
-    if (row.kind === "worker" || row.kind === "pages") return row.name
-    if (row.kind === "deploy") return row.name
-    return ""
-  }
-
   function tailCurrent() {
     var row = currentRow
     if (!row) return
@@ -271,46 +264,15 @@ Panel {
   // For text shown by shell components that may read markup.
   function plain(text) { return String(text || "").replace(/[<>]/g, "") }
 
-  // Deploy, rollback and purge all change something real, so each one routes
-  // through the confirm dialog rather than firing on a single keystroke.
-  function requestAction(kind) {
+  // A purge changes something real, so it goes through the confirm dialog
+  // rather than firing on a single keystroke.
+  function requestPurge() {
     var row = currentRow
     if (!row) return
-    var name = workerNameFor(row)
-    var isPages = row.kind === "pages" || row.target === "pages"
-
-    if (kind === "purge") {
-      if (row.kind !== "zone") { cf.flashStatus("Purge applies to a zone"); return }
-      pendingAction = { kind: "purge", zone: { id: row.id, name: row.name } }
-      confirm.message = plain("Purge the entire cache for " + row.name + "?")
-      confirm.confirmText = "Purge"
-    } else {
-      if (name === "" || (kind === "rollback" && isPages)) {
-        cf.flashStatus(kind === "deploy" ? "Deploy applies to a Worker or Pages project" : "Rollback applies to a Worker")
-        return
-      }
-      var dir = cf.projectDirFor(name)
-      if (dir === "") {
-        cf.flashStatus("No local wrangler project for " + name)
-        return
-      }
-      var accountId = cf.accountId
-      var accountName = cf.accountName
-      cf.inspectProject(dir, function(state, commit) {
-        if (!root.opened || accountId !== cf.accountId) return
-        pendingAction = { kind: kind, name: name, isPages: isPages,
-          dir: dir, accountId: accountId, state: state }
-        confirm.message = plain((kind === "rollback" ? "Roll back " + name
-          : isPages ? "Upload the built files of " + name : "Deploy " + name)
-          + "\nAccount: " + accountName + " (" + accountId.slice(0, 8) + ")"
-          + "\nFrom: " + dir + (commit ? " (" + commit + ")" : ""))
-        confirm.confirmText = kind === "deploy" ? "Deploy" : "Roll back"
-        confirm.selectedIndex = 0
-        confirm.opened = true
-      })
-      return
-    }
-
+    if (row.kind !== "zone") { cf.flashStatus("Purge applies to a zone"); return }
+    pendingAction = { kind: "purge", zone: { id: row.id, name: row.name } }
+    confirm.message = plain("Purge the entire cache for " + row.name + "?")
+    confirm.confirmText = "Purge"
     confirm.selectedIndex = 0
     confirm.opened = true
   }
@@ -320,8 +282,7 @@ Panel {
     pendingAction = null
     confirm.opened = false
     if (!action) return
-    if (action.kind === "purge") cf.purgeZone(action.zone)
-    else if (cf.runProjectAction(action)) close()
+    cf.purgeZone(action.zone)
   }
 
   // ------------------------------------------------------------- lifecycle
@@ -396,7 +357,6 @@ Panel {
           databases: cf.databases.length, namespaces: cf.namespaces.length,
           queues: cf.queues.length, zones: cf.zones.length
         },
-        projectDirs: Object.keys(cf.projectDirs).length,
         accountSubdomain: cf.accountSubdomain,
         customDomains: Object.keys(cf.workerDomains).length,
         dotDevResolved: Object.keys(cf.workerDotDev).length,
@@ -492,9 +452,7 @@ Panel {
         else if (t === "u") root.copyUrl(root.currentRow)
         else if (t === "o") root.openLive(root.currentRow)
         else if (t === "t") root.tailCurrent()
-        else if (t === "D") root.requestAction("deploy")
-        else if (t === "R") root.requestAction("rollback")
-        else if (t === "P") root.requestAction("purge")
+        else if (t === "P") root.requestPurge()
       }
 
       // Header pinned to the top, legend pinned to the bottom, list filling
@@ -592,7 +550,7 @@ visible: !filterField.activeFocus && filterField.text === ""
         // One line for each view. The full list of keys is in the README.
         text: root.route === "" && root.filter === ""
           ? "j/k move   l open   / search   s star" + (cf.accounts.length > 1 ? "   a account" : "") + "   r refresh"
-          : "\u23ce dashboard   o site   s star   c copy   t tail   D deploy   h back"
+          : "\u23ce dashboard   o site   s star   c copy   t tail   h back"
         color: root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption

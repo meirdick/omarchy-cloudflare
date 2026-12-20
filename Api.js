@@ -239,65 +239,8 @@ function tokenShortcuts() {
 
 // ---------------------------------------------------------------- scanning
 
-// Emits each wrangler config under $0 as `RS path LF contents`. Run through
-// `bash -c script "$root"` with the root as a positional argument — never
-// interpolated into the script text.
-var projectScanScript =
-  'root="$0"\n' +
-  '[ -d "$root" ] || exit 0\n' +
-  'find "$root" -maxdepth 3 -type f \\( -name wrangler.toml -o -name wrangler.jsonc -o -name wrangler.json \\) \\\n' +
-  '  -not -path "*/node_modules/*" -not -path "*/.git/*" 2>/dev/null | while IFS= read -r f; do\n' +
-  '  printf "\\036%s\\n" "$f"\n' +
-  '  head -c 65536 "$f"\n' +
-  '  printf "\\n"\n' +
-  'done\n'
-
-// The project's own name. Bindings and environments have `name` keys too, so
-// TOML stops at the first table and JSON only reads the outermost object.
-function projectName(file, text) {
-  var source = String(text || "")
-  var m
-  if (/\.toml$/.test(file)) {
-    var lines = source.split("\n")
-    for (var i = 0; i < lines.length; i++) {
-      if (/^\s*\[/.test(lines[i])) break
-      m = lines[i].match(/^\s*name\s*=\s*["']([^"']*)["']/)
-      if (m) return m[1]
-    }
-    return ""
-  }
-  // Strings, comments, brackets and colons are all that matter here.
-  var tokens = source.match(/"(?:\\.|[^"\\\n])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\/|[{}\[\]:]/g) || []
-  var depth = 0
-  for (var t = 0; t < tokens.length; t++) {
-    var token = tokens[t]
-    if (token === "{" || token === "[") depth++
-    else if (token === "}" || token === "]") depth--
-    else if (depth === 1 && token === '"name"' && tokens[t + 1] === ":") {
-      var value = tokens[t + 2]
-      return value && value.charAt(0) === '"' ? value.slice(1, -1) : ""
-    }
-  }
-  return ""
-}
-
-function parseProjectScan(text) {
-  var map = {}
-  var blocks = String(text || "").split("\x1e")
-  for (var i = 0; i < blocks.length; i++) {
-    var end = blocks[i].indexOf("\n")
-    if (end < 0) continue
-    var file = blocks[i].slice(0, end)
-    var name = projectName(file, blocks[i].slice(end + 1))
-    if (name) map[name] = file.slice(0, file.lastIndexOf("/"))
-  }
-  return map
-}
-
 if (typeof module !== "undefined") {
   module.exports = {
-    parseEnvelope: parseEnvelope, nextPageUrl: nextPageUrl, mergePages: mergePages,
-    projectScanScript: projectScanScript, projectName: projectName,
-    parseProjectScan: parseProjectScan
+    parseEnvelope: parseEnvelope, nextPageUrl: nextPageUrl, mergePages: mergePages
   }
 }

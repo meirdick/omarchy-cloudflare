@@ -78,7 +78,6 @@ Item {
   property double lastRefreshMs: 0
   property string lastError: ""
   property string actionStatus: ""
-  property var projectDirs: ({})
 
   readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 60, 15, 3600)
   readonly property int analyticsIntervalSec: intSetting("analyticsIntervalSec", 900, 60, 7200)
@@ -87,10 +86,6 @@ Item {
   // under Workers or Pages.
   readonly property int overviewDeployRows: intSetting("overviewDeployRows", 3, 1, 10)
   readonly property int errorRatePercent: intSetting("errorRatePercent", 1, 1, 100)
-  readonly property string projectsRoot: {
-    var configured = String(setting("projectsRoot", "") || "").trim()
-    return configured !== "" ? configured : Quickshell.env("HOME") + "/Projects"
-  }
   // Zero means "no allowance configured", which renders the figure without a
   // percentage. Free-tier numbers were the original defaults and they lied on
   // a paid account, so nothing is assumed about the plan.
@@ -571,28 +566,6 @@ Item {
     })
   }
 
-  // ------------------------------------------------------------- project scan
-
-  Process {
-    id: projectScan
-    stdout: StdioCollector { id: scanOut; waitForEnd: true }
-    stderr: StdioCollector { waitForEnd: true }
-    onExited: function(exitCode) {
-      if (exitCode === 0) root.projectDirs = Api.parseProjectScan(String(scanOut.text || ""))
-    }
-  }
-
-  function scanProjects() {
-    if (projectScan.running) return
-    projectScan.command = ["bash", "-c", Api.projectScanScript, root.projectsRoot]
-    projectScan.running = true
-  }
-
-  function projectDirFor(name) {
-    var dir = root.projectDirs[String(name || "")]
-    return dir ? String(dir) : ""
-  }
-
   // ------------------------------------------------------------- actions
 
   function notify(title, body) {
@@ -646,49 +619,9 @@ Item {
 
   function tailWorker(name) {
     if (!name) return
-    runInTerminal("wrangler tail " + Util.shellQuote(name))
+    runInTerminal("CLOUDFLARE_ACCOUNT_ID=" + Util.shellQuote(root.accountId)
+      + " wrangler tail " + Util.shellQuote(name))
     root.flashStatus("Tailing " + name)
-  }
-
-  // Deploy and roll back go through deploy.sh, which refuses if the checkout
-  // or the account is not the one the confirm dialog showed.
-  readonly property string deployScript:
-    decodeURIComponent(String(Qt.resolvedUrl("deploy.sh")).replace(/^file:\/\//, ""))
-
-  // Fingerprint a checkout before the dialog asks about it.
-  property var _inspectDone: null
-  Process {
-    id: inspect
-    stdout: StdioCollector { id: inspectOut; waitForEnd: true }
-    onExited: function(exitCode) {
-      var lines = String(inspectOut.text || "").split("\n")
-      var done = root._inspectDone
-      root._inspectDone = null
-      if (!done) return
-      if (exitCode !== 0 || !lines[0]) root.flashStatus("Cannot read the project folder")
-      else done(lines[0], lines[1] || "")
-    }
-  }
-
-  function inspectProject(dir, done) {
-    if (inspect.running) return
-    root._inspectDone = done
-    inspect.command = ["bash", root.deployScript, "state", dir]
-    inspect.running = true
-  }
-
-  // `action` is what was confirmed: kind, name, dir, accountId, state.
-  // A Pages deploy uploads `pages_build_output_dir`. It does not run the build.
-  function runProjectAction(action) {
-    if (action.accountId !== root.accountId || action.dir !== projectDirFor(action.name)) {
-      root.flashStatus("The account or project folder changed. Try again.")
-      return false
-    }
-    var kind = action.kind === "rollback" ? "rollback" : (action.isPages ? "pages" : "deploy")
-    var args = [root.deployScript, "run", action.dir, action.accountId, action.state, kind, action.name]
-    runInTerminal("bash " + args.map(function(a) { return Util.shellQuote(a) }).join(" "))
-    root.flashStatus((kind === "rollback" ? "Rolling back " : "Deploying ") + action.name)
-    return true
   }
 
   function purgeZone(zone) {
@@ -739,15 +672,6 @@ Item {
     repeat: true
     running: true
     onTriggered: root.refreshAnalytics()
-  }
-
-  Timer {
-    id: projectTimer
-    interval: 600000
-    repeat: true
-    running: true
-    triggeredOnStart: true
-    onTriggered: root.scanProjects()
   }
 
   // A hung curl would otherwise wedge its slot forever, since every poll is

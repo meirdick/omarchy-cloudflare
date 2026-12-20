@@ -84,13 +84,11 @@ remembers your choice. You can also set `accountId` yourself (see Settings).
 | `u` | Copy the live address, or the dashboard link if there is no site |
 | `r` | Refresh now |
 | `t` | Show a Worker's live logs (`wrangler tail`) |
-| `D` | Deploy a Worker or Pages project from its local folder |
-| `R` | Roll back a Worker |
 | `P` | Purge a domain's cache |
 | Tab | Go to the next panel in the bar |
 
-`D`, `R` and `P` ask you to confirm first. Deploy and roll back run in a
-terminal window, so you can see the output and stop them.
+`P` asks you to confirm first. The plugin does not deploy or roll back. Use
+`wrangler` or the dashboard.
 
 Mouse: left click opens the panel. Right click refreshes. Middle click opens
 the Workers page in the dashboard.
@@ -108,7 +106,6 @@ Settings go in this widget's entry in `~/.config/omarchy/shell.json`:
 | `accountId` | first account | Which account to show. `a` sets this for you. |
 | `refreshIntervalSec` | 60 | How often to load resources and deploys. |
 | `analyticsIntervalSec` | 900 | How often to load analytics. |
-| `projectsRoot` | `~/Projects` | Where to look for wrangler projects, for deploy and roll back. |
 | `deployRows` | 8 | Deploys shown in a type view. |
 | `overviewDeployRows` | 3 | Deploys shown on the overview. |
 | `workerRequestsPerDay` | 0 | Your daily Worker allowance. Adds a bar to the invocations card. |
@@ -127,13 +124,6 @@ The widget also writes `starred` (your stars) and `accountId` (when you press
 
 - **Cache purge.** The wrangler login cannot purge caches. `P` tells you so.
   Make an API token with the Cache Purge permission if you need it.
-- **A Pages deploy** uploads the folder in `pages_build_output_dir`. It does
-  not run your build. Build first.
-- **Deploy and roll back** use the account and folder that the confirm dialog
-  shows. They stop if either changed, or if the project names another account.
-  A rebuild counts as a change, also for build output that git ignores.
-- **Deploy and roll back** need a local copy of the project under
-  `projectsRoot`. Without one, the plugin says so and does nothing.
 
 ## Privacy
 
