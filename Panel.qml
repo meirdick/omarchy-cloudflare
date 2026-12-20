@@ -289,15 +289,26 @@ Panel {
         cf.flashStatus(kind === "deploy" ? "Deploy applies to a Worker or Pages project" : "Rollback applies to a Worker")
         return
       }
-      if (cf.projectDirFor(name) === "") {
+      var dir = cf.projectDirFor(name)
+      if (dir === "") {
         cf.flashStatus("No local wrangler project for " + name)
         return
       }
-      pendingAction = { kind: kind, name: name, isPages: isPages }
-      confirm.message = plain((kind === "rollback" ? "Roll back " + name
-        : isPages ? "Upload the built files of " + name : "Deploy " + name)
-        + " from " + cf.projectDirFor(name) + "?")
-      confirm.confirmText = kind === "deploy" ? "Deploy" : "Roll back"
+      var accountId = cf.accountId
+      var accountName = cf.accountName
+      cf.inspectProject(dir, function(state, commit) {
+        if (!root.opened || accountId !== cf.accountId) return
+        pendingAction = { kind: kind, name: name, isPages: isPages,
+          dir: dir, accountId: accountId, state: state }
+        confirm.message = plain((kind === "rollback" ? "Roll back " + name
+          : isPages ? "Upload the built files of " + name : "Deploy " + name)
+          + "\nAccount: " + accountName + " (" + accountId.slice(0, 8) + ")"
+          + "\nFrom: " + dir + (commit ? " (" + commit + ")" : ""))
+        confirm.confirmText = kind === "deploy" ? "Deploy" : "Roll back"
+        confirm.selectedIndex = 0
+        confirm.opened = true
+      })
+      return
     }
 
     confirm.selectedIndex = 0
@@ -310,8 +321,7 @@ Panel {
     confirm.opened = false
     if (!action) return
     if (action.kind === "purge") cf.purgeZone(action.zone)
-    else if (action.kind === "deploy") { cf.deployProject(action.name, action.isPages); close() }
-    else if (action.kind === "rollback") { cf.rollbackProject(action.name); close() }
+    else if (cf.runProjectAction(action)) close()
   }
 
   // ------------------------------------------------------------- lifecycle

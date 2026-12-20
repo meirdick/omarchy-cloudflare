@@ -129,6 +129,8 @@ The widget also writes `starred` (your stars) and `accountId` (when you press
   Make an API token with the Cache Purge permission if you need it.
 - **A Pages deploy** uploads the folder in `pages_build_output_dir`. It does
   not run your build. Build first.
+- **Deploy and roll back** use the account and folder that the confirm dialog
+  shows. They stop if either changed, or if the project names another account.
 - **Deploy and roll back** need a local copy of the project under
   `projectsRoot`. Without one, the plugin says so and does nothing.
 

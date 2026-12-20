@@ -650,27 +650,45 @@ Item {
     root.flashStatus("Tailing " + name)
   }
 
-  // A Pages project uploads its built folder (`pages_build_output_dir`); it
-  // does not run the build. `wrangler deploy` is for Workers only.
-  function deployProject(name, isPages) {
-    var dir = projectDirFor(name)
-    if (dir === "") {
-      notify("Cloudflare", "No local wrangler project found for " + name)
-      return
+  // Deploy and roll back go through deploy.sh, which refuses if the checkout
+  // or the account is not the one the confirm dialog showed.
+  readonly property string deployScript:
+    decodeURIComponent(String(Qt.resolvedUrl("deploy.sh")).replace(/^file:\/\//, ""))
+
+  // Fingerprint a checkout before the dialog asks about it.
+  property var _inspectDone: null
+  Process {
+    id: inspect
+    stdout: StdioCollector { id: inspectOut; waitForEnd: true }
+    onExited: function(exitCode) {
+      var lines = String(inspectOut.text || "").split("\n")
+      var done = root._inspectDone
+      root._inspectDone = null
+      if (!done) return
+      if (exitCode !== 0 || !lines[0]) root.flashStatus("Cannot read the project folder")
+      else done(lines[0], lines[1] || "")
     }
-    runInTerminal("cd " + Util.shellQuote(dir) + " && wrangler "
-      + (isPages ? "pages deploy --project-name " + Util.shellQuote(name) : "deploy"))
-    root.flashStatus("Deploying " + name)
   }
 
-  function rollbackProject(name) {
-    var dir = projectDirFor(name)
-    if (dir === "") {
-      notify("Cloudflare", "No local wrangler project found for " + name)
-      return
+  function inspectProject(dir, done) {
+    if (inspect.running) return
+    root._inspectDone = done
+    inspect.command = ["bash", root.deployScript, "state", dir]
+    inspect.running = true
+  }
+
+  // `action` is what was confirmed: kind, name, dir, accountId, state.
+  // A Pages deploy uploads `pages_build_output_dir`. It does not run the build.
+  function runProjectAction(action) {
+    if (action.accountId !== root.accountId || action.dir !== projectDirFor(action.name)) {
+      root.flashStatus("The account or project folder changed. Try again.")
+      return false
     }
-    runInTerminal("cd " + Util.shellQuote(dir) + " && wrangler rollback")
-    root.flashStatus("Rolling back " + name)
+    var kind = action.kind === "rollback" ? "rollback" : (action.isPages ? "pages" : "deploy")
+    var args = [root.deployScript, "run", action.dir, action.accountId, action.state, kind, action.name]
+    runInTerminal("bash " + args.map(function(a) { return Util.shellQuote(a) }).join(" "))
+    root.flashStatus((kind === "rollback" ? "Rolling back " : "Deploying ") + action.name)
+    return true
   }
 
   function purgeZone(zone) {
