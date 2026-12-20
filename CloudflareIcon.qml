@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // The Cloudflare mark drawn from primitives rather than an SVG. A 16px bar
 // slot is small enough that Qt's SVG rasterizer loses the thin parts of the
@@ -9,8 +10,8 @@ Item {
   id: root
 
   property real iconSize: Style.font.icon
-  property color color: Color.foreground
-  property color badgeColor: Color.urgent
+  property color color: Commons.Color.foreground
+  property color badgeColor: Commons.Color.urgent
   property bool crossed: false
   property bool warning: false
   property bool busy: false
